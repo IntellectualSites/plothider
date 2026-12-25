@@ -15,7 +15,7 @@ jobs:
         with:
           distribution: temurin
           cache: gradle
-          java-version: 21
+          java-version: 25
       - name: Clean Build
         run: ./gradlew clean build
       - name: Upload Release Assets
@@ -25,6 +25,6 @@ jobs:
           repo-token: ${{ secrets.GITHUB_TOKEN }}
           release-tag: ${{ github.event.release.tag_name }}
       - name: Upload to Modrinth
-        run: ./gradlew clean build modrinth publishAllPublicationsToHangar
+        run: ./gradlew clean build modrinth modrinthSyncBody
         env:
           MODRINTH_TOKEN: ${{ secrets.MODRINTH_TOKEN }}

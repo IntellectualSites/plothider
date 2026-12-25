@@ -27,11 +27,10 @@ body:
       description: Which server version version you using? If your server version is not listed, it is not supported. Update to a supported version first.
       multiple: false
       options:
-        - '1.20.1'
-        - '1.19.4'
-        - '1.18.2'
-        - '1.17.1'
-        - '1.16.5'
+        - '26.3'
+        - '26.2'
+        - '26.1.2'
+        - '1.21.11'
     validations:
       required: true
 
@@ -93,7 +92,7 @@ body:
       options:
         - label: I have included a Plot debugpaste.
           required: true
-        - label: I am using the newest build from https://www.spigotmc.org/resources/20701/ and the issue still persists.
+        - label: I am using the newest build from https://modrinth.com/plugin/plothider and the issue still persists.
           required: true
 
   - type: textarea

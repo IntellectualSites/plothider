@@ -13,12 +13,16 @@ plugins {
 }
 
 java {
-    toolchain.languageVersion.set(JavaLanguageVersion.of(21))
+    toolchain.languageVersion.set(JavaLanguageVersion.of(maxOf(JavaVersion.current().majorVersion.toInt(), 25)))
 }
 
 tasks {
-    compileJava.configure {
+    withType<JavaCompile>().configureEach {
         options.release.set(21)
+    }
+
+    test {
+        useJUnitPlatform()
     }
 
     withType<AbstractArchiveTask>().configureEach {
@@ -27,11 +31,11 @@ tasks {
     }
 }
 
-configurations.all {
-    attributes.attribute(TargetJvmVersion.TARGET_JVM_VERSION_ATTRIBUTE, 21)
+configurations.compileClasspath {
+    attributes.attribute(TargetJvmVersion.TARGET_JVM_VERSION_ATTRIBUTE, 25)
 }
 
-version = "6.0.2-SNAPSHOT"
+version = "7.0.0-SNAPSHOT"
 
 repositories {
     mavenCentral()
@@ -48,6 +52,9 @@ dependencies {
     compileOnly(libs.worldedit)
     implementation("org.bstats:bstats-bukkit")
     implementation("org.bstats:bstats-base")
+    testImplementation(platform(libs.junit.bom))
+    testImplementation(libs.junit.jupiter)
+    testRuntimeOnly(libs.junit.launcher)
 }
 
 spotless {
@@ -64,11 +71,11 @@ bukkit {
     name = "PlotHider"
     main = "com.plotsquared.plothider.PlotHiderPlugin"
     authors = listOf("Empire92", "dordsor21")
-    apiVersion = "1.13"
+    apiVersion = "1.21.11"
     description = "Hide plots from other players"
     version = rootProject.version.toString()
     depend = listOf("ProtocolLib", "PlotSquared")
-    website = "https://www.spigotmc.org/resources/20701/"
+    website = "https://modrinth.com/plugin/plothider"
 
     permissions {
         register("plots.plothider.bypass") {
@@ -80,6 +87,8 @@ bukkit {
 tasks.named<ShadowJar>("shadowJar") {
     archiveClassifier.set(null as String?)
     relocate("org.bstats", "com.plotsquared.plothider.metrics")
+    // PlotSquared ships a relocated copy of adventure, its API has to be called with those types.
+    relocate("net.kyori.adventure", "com.plotsquared.core.configuration.adventure")
     dependencies {
         include(dependency("org.bstats:bstats-base"))
         include(dependency("org.bstats:bstats-bukkit"))
@@ -91,7 +100,7 @@ tasks.named("build").configure {
     dependsOn("shadowJar")
 }
 
-val supportedVersions = listOf("1.16.5", "1.17.1", "1.18.2", "1.19", "1.19.1", "1.19.2", "1.19.3", "1.19.4", "1.20", "1.20.1", "1.20.2")
+val supportedVersions = listOf("1.21.11", "26.1.2", "26.2", "26.3")
 
 modrinth {
     token.set(System.getenv("MODRINTH_TOKEN"))
@@ -101,7 +110,7 @@ modrinth {
     versionType.set("release")
     uploadFile.set(file("build/libs/${rootProject.name}-${project.version}.jar"))
     gameVersions.addAll(supportedVersions)
-    loaders.addAll(listOf("paper", "purpur", "spigot"))
+    loaders.addAll(listOf("paper", "spigot"))
     syncBodyFrom.set(rootProject.file("README.md").readText())
     changelog.set("The changelog is available on GitHub: https://github" +
             ".com/IntellectualSites/plothider/releases/tag/${project.version}")

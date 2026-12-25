@@ -40,7 +40,7 @@ public class PaddedPalettedContainer extends PalettedContainer {
     public PaddedPalettedContainer(PalettedContainerType palettedContainerType, byte bitsPerEntry, List<Integer> states, long[] data) {
         super(palettedContainerType, bitsPerEntry, states, data);
 
-        this.valuesPerLong = bitsPerEntry == 0 ? 64 : (char) (64 / getRealUsedBitsPerEntry());
+        this.valuesPerLong = Long.SIZE / bitsPerEntry;
 
         int i = 3 * (this.valuesPerLong - 1);
         this.divideMul = MAGIC[i];
@@ -58,7 +58,7 @@ public class PaddedPalettedContainer extends PalettedContainer {
 
         int bitIndex = this.cellIndex(index);
         long l = this.data[bitIndex];
-        int j = (index - bitIndex * this.valuesPerLong) * this.getRealUsedBitsPerEntry();
+        int j = (index - bitIndex * this.valuesPerLong) * this.bitsPerEntry;
         return (int) (l >> j & this.maxEntryValue);
     }
 
@@ -73,7 +73,7 @@ public class PaddedPalettedContainer extends PalettedContainer {
 
         int bitIndex = this.cellIndex(index);
         long l = this.data[bitIndex];
-        int j = (index - bitIndex * this.valuesPerLong) * this.getRealUsedBitsPerEntry();
+        int j = (index - bitIndex * this.valuesPerLong) * this.bitsPerEntry;
         this.data[bitIndex] = l & ~(this.maxEntryValue << j) | ((long) value & this.maxEntryValue) << j;
     }
 

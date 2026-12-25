@@ -23,116 +23,127 @@ import com.plotsquared.plothider.storage.palette.PalettedContainerType;
 
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
+import java.io.EOFException;
 import java.io.IOException;
 import java.io.InputStream;
+import java.nio.ByteBuffer;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 
 public class BlockStorage {
+    private final ChunkSectionFormat format;
+    private final FlexibleStorage storage;
     private short blockCount;
-    private FlexibleStorage storage;
+    private short fluidCount;
 
-    public BlockStorage(short blockCount) {
-        this.blockCount = blockCount;
+    private BlockStorage(ChunkSectionFormat format) {
+        this.format = format;
         this.storage = new FlexibleStorage();
+    }
+
+    /**
+     * Reads a single chunk section.
+     */
+    public static BlockStorage read(ByteArrayInputStream buffer, ChunkSectionFormat format) throws IOException {
+        BlockStorage section = new BlockStorage(format);
+        section.blockCount = readShort(buffer);
+        if (format.hasFluidCount()) {
+            section.fluidCount = readShort(buffer);
+        }
+        section.storage.setBlocksPalletedContainer(readContainer(buffer, PalettedContainerType.BLOCKS));
+        section.storage.setBiomesPalletedContainer(readContainer(buffer, format.biomeType()));
+        return section;
     }
 
     public void write(ByteArrayOutputStream out) {
         writeShort(out, this.blockCount);
+        if (format.hasFluidCount()) {
+            // Not adjusted when removing blocks: the client only uses it to skip sections without any fluid.
+            writeShort(out, this.fluidCount);
+        }
         storage.write(out);
     }
 
-    public void read(ByteArrayInputStream buffer, PalettedContainerType palettedContainerType) {
-        try {
-            // First part, Block states, as a Paletted Container.
-            byte bitsPerEntry = (byte) buffer.read();
-
-            ArrayList<Integer> states = new ArrayList<>();
-            if (bitsPerEntry <= 8) {
-                // bitsPerBlock == 0 is an edge case to handle.
-                if (bitsPerEntry == 0) {
-                    int palette = readVarInt(buffer);
-                    states.add(palette);
-                } else {
-                    int paletteLength = readVarInt(buffer);
-                    states.ensureCapacity(paletteLength);
-                    for (int i = 0; i < paletteLength; i++) {
-                        states.add(readVarInt(buffer));
-                    }
-                }
-            }
-
-            int dataArrayLength = readVarInt(buffer);
-
-            // Read the actual (compressed) block data.
-            long[] data = BlockStorage.readLongs(buffer, dataArrayLength);
-
-            PalettedContainer palettedContainer = PalettedContainer.build(palettedContainerType, bitsPerEntry, states, data);
-            if (palettedContainerType == PalettedContainerType.BLOCKS) {
-                storage.setBlocksPalletedContainer(palettedContainer);
-            } else {
-                storage.setBiomesPalletedContainer(palettedContainer);
-            }
-        } catch (Throwable e) {
-            e.printStackTrace();
+    private static PalettedContainer readContainer(ByteArrayInputStream buffer, PalettedContainerType type) throws IOException {
+        byte bitsPerEntry = (byte) readByte(buffer);
+        if (bitsPerEntry < 0 || bitsPerEntry > Integer.SIZE) {
+            throw new IOException("Invalid bits per entry: " + bitsPerEntry);
         }
+
+        List<Integer> states = new ArrayList<>();
+        if (bitsPerEntry == 0) {
+            // Single-valued, the palette has no length.
+            states.add(readVarInt(buffer));
+        } else if (bitsPerEntry <= type.getMaxPaletteBits()) {
+            int paletteLength = readVarInt(buffer);
+            for (int i = 0; i < paletteLength; i++) {
+                states.add(readVarInt(buffer));
+            }
+        }
+
+        // The length is not sent and has to be derived.
+        int dataLength = PalettedContainer.getDataLength(type.getSize(), bitsPerEntry);
+        return PalettedContainer.build(type, bitsPerEntry, states, readLongs(buffer, dataLength));
     }
 
     public int getBlock(int x, int y, int z) {
-        PalettedContainer palettedContainer = this.storage.getBlocksPalletedContainer();
+        return getState(this.storage.getBlocksPalletedContainer(), index(x, y, z));
+    }
 
-        int id = palettedContainer.get(index(x, y, z));
-        return palettedContainer.getBitsPerEntry() <= 8 ?
-                (id >= 0 && id < palettedContainer.getStates().size()
-                        ? palettedContainer.getStates().get(id)
-                        : PalettedContainer.AIR) :
-                id;
+    private static int getState(PalettedContainer container, int index) {
+        int id = container.get(index);
+        if (!container.hasPalette()) {
+            return id;
+        }
+        return id < container.getStates().size() ? container.getStates().get(id) : PalettedContainer.AIR;
     }
 
     public void setBlock(int x, int y, int z, int state) {
-        PalettedContainer palettedContainer = this.storage.getBlocksPalletedContainer();
-        byte bitsPerEntry = palettedContainer.getBitsPerEntry();
-
-        int id = bitsPerEntry <= 8
-                ? palettedContainer.getStates().indexOf(state)
-                : state;
-        if (id == -1) {
-            palettedContainer.getStates().add(state);
-
-            // Update storage if necessary.
-            if (palettedContainer.getStates().size() > 1 << bitsPerEntry) {
-                bitsPerEntry++;
-
-                List<Integer> oldStates = palettedContainer.getStates();
-                if (bitsPerEntry > 8) {
-                    oldStates = new ArrayList<>(palettedContainer.getStates());
-                    palettedContainer.getStates().clear();
-                    bitsPerEntry = PalettedContainer.DIRECT_PALETTE_SIZE;
+        PalettedContainer container = this.storage.getBlocksPalletedContainer();
+        int id = state;
+        if (container.hasPalette()) {
+            id = container.getStates().indexOf(state);
+            if (id == -1) {
+                if (container.getStates().size() >= 1 << container.getBitsPerEntry()) {
+                    container = grow(container);
+                    this.storage.setBlocksPalletedContainer(container);
                 }
-                FlexibleStorage oldStorage = this.storage;
-                this.storage = new FlexibleStorage(bitsPerEntry, palettedContainer.getStates(),
-                        palettedContainer.getSize());
-                this.storage.setBiomesPalletedContainer(oldStorage.getBiomesPalletedContainer());
-
-                palettedContainer = this.storage.getBlocksPalletedContainer();
-                for (int index = 0; index < palettedContainer.getSize(); index++) {
-                    palettedContainer.set(index,
-                            bitsPerEntry <= 8
-                                    ? oldStorage.getBlocksPalletedContainer().get(index)
-                                    : oldStates.get(index));
+                id = state;
+                if (container.hasPalette()) {
+                    id = container.getStates().size();
+                    container.getStates().add(state);
                 }
             }
-
-            // Update id.
-            id = bitsPerEntry <= 8 ? palettedContainer.getStates().indexOf(state) : state;
         }
 
-        // Make the changes.
-        palettedContainer.set(index(x, y, z), id);
+        container.set(index(x, y, z), id);
 
         if (state == PalettedContainer.AIR)
             blockCount--;
+    }
+
+    /**
+     * Copies the blocks to a container with space for at least one more state.
+     */
+    private PalettedContainer grow(PalettedContainer old) {
+        PalettedContainerType type = PalettedContainerType.BLOCKS;
+        byte bits = (byte) Math.max(old.getBitsPerEntry() + 1, type.getMinPaletteBits());
+        boolean palette = bits <= type.getMaxPaletteBits();
+        if (!palette) {
+            bits = format.globalBlockBits();
+        }
+
+        PalettedContainer grown = PalettedContainer.build(
+                type,
+                bits,
+                palette ? new ArrayList<>(old.getStates()) : new ArrayList<>(),
+                new long[PalettedContainer.getDataLength(type.getSize(), bits)]
+        );
+        for (int index = 0; index < type.getSize(); index++) {
+            grown.set(index, palette ? old.get(index) : getState(old, index));
+        }
+        return grown;
     }
 
     @Override
@@ -141,16 +152,29 @@ public class BlockStorage {
             return true;
         if (!(o instanceof BlockStorage that))
             return false;
-        return blockCount == that.blockCount && storage.equals(that.storage);
+        return blockCount == that.blockCount && fluidCount == that.fluidCount && format.equals(that.format)
+                && storage.equals(that.storage);
     }
 
     @Override
     public int hashCode() {
-        return Objects.hash(blockCount, storage);
+        return Objects.hash(format, blockCount, fluidCount, storage);
     }
 
     private static int index(int x, int y, int z) {
         return y << 8 | z << 4 | (x);
+    }
+
+    private static int readByte(InputStream stream) throws IOException {
+        int value = stream.read();
+        if (value == -1) {
+            throw new EOFException("Unexpected end of chunk data");
+        }
+        return value;
+    }
+
+    private static short readShort(InputStream stream) throws IOException {
+        return (short) (readByte(stream) << 8 | readByte(stream));
     }
 
     private static int readVarInt(InputStream stream) throws IOException {
@@ -159,7 +183,7 @@ public class BlockStorage {
 
         byte b0;
         do {
-            b0 = (byte) stream.read();
+            b0 = (byte) readByte(stream);
             i |= (b0 & 127) << j++ * 7;
             if (j > 5) {
                 throw new RuntimeException("VarInt too big");
@@ -169,20 +193,13 @@ public class BlockStorage {
         return i;
     }
 
-    private static long[] readLongs(ByteArrayInputStream buffer, int length) {
-        if (length < 0) {
-            throw new IllegalArgumentException("Array cannot have length less than 0.");
+    private static long[] readLongs(ByteArrayInputStream buffer, int length) throws IOException {
+        if (length < 0 || length > buffer.available() / Long.BYTES) {
+            throw new EOFException("Chunk data is too short to contain " + length + " longs");
         }
 
         long[] l = new long[length];
-        for (int index = 0; index < length; index++) {
-            long result = 0;
-            for (int i = 0; i < Long.BYTES; i++) {
-                result |= (buffer.read() & 0xFFL) << (i << 3);
-            }
-            l[index] = Long.reverseBytes(result); // little endian to big endian conversion
-        }
-
+        ByteBuffer.wrap(buffer.readNBytes(length * Long.BYTES)).asLongBuffer().get(l);
         return l;
     }
 

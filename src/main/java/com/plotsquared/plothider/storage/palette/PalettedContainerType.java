@@ -20,7 +20,45 @@ package com.plotsquared.plothider.storage.palette;
 
 public enum PalettedContainerType {
 
-    BLOCKS,
-    BIOMES
+    BLOCKS(16 * 16 * 16, 4, 8),
+    /**
+     * Biomes in a resolution of 4x4x4 blocks.
+     */
+    NOISE_BIOMES(4 * 4 * 4, 1, 3),
+    /**
+     * Biomes stored for each individual block (26.4+).
+     */
+    BLOCK_BIOMES(16 * 16 * 16, 1, 8);
+
+    private final int size;
+    private final int minPaletteBits;
+    private final int maxPaletteBits;
+
+    PalettedContainerType(int size, int minPaletteBits, int maxPaletteBits) {
+        this.size = size;
+        this.minPaletteBits = minPaletteBits;
+        this.maxPaletteBits = maxPaletteBits;
+    }
+
+    /**
+     * Amount of entries in a chunk section.
+     */
+    public int getSize() {
+        return size;
+    }
+
+    /**
+     * Lowest amount of bits per entry the client accepts for a palette with more than one value.
+     */
+    public int getMinPaletteBits() {
+        return minPaletteBits;
+    }
+
+    /**
+     * Highest amount of bits per entry for which a palette is used. Above that, entries are global ids.
+     */
+    public int getMaxPaletteBits() {
+        return maxPaletteBits;
+    }
 
 }
