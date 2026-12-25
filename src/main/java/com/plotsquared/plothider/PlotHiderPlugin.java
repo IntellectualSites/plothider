@@ -19,22 +19,14 @@
 package com.plotsquared.plothider;
 
 import com.comphenix.protocol.ProtocolLibrary;
-import com.plotsquared.bukkit.util.BukkitUtil;
 import com.plotsquared.core.PlotSquared;
 import com.plotsquared.core.configuration.Settings;
 import com.plotsquared.core.configuration.caption.CaptionMap;
 import com.plotsquared.core.configuration.caption.load.CaptionLoader;
 import com.plotsquared.core.configuration.caption.load.DefaultCaptionProvider;
-import com.plotsquared.core.player.PlotPlayer;
-import com.plotsquared.core.plot.Plot;
 import com.plotsquared.core.plot.flag.GlobalFlagContainer;
 import org.bstats.bukkit.Metrics;
 import org.bukkit.Bukkit;
-import org.bukkit.Location;
-import org.bukkit.entity.Player;
-import org.bukkit.event.EventHandler;
-import org.bukkit.event.Listener;
-import org.bukkit.event.player.PlayerTeleportEvent;
 import org.bukkit.plugin.java.JavaPlugin;
 
 import java.io.IOException;
@@ -44,7 +36,7 @@ import java.util.Locale;
 import java.util.logging.Level;
 import java.util.regex.Pattern;
 
-public class PlotHiderPlugin extends JavaPlugin implements Listener {
+public class PlotHiderPlugin extends JavaPlugin {
 
     public static final String PLOT_HIDER_NAMESPACE = "plothider";
     private static final int BSTATS_ID = 6412;
@@ -62,8 +54,9 @@ public class PlotHiderPlugin extends JavaPlugin implements Listener {
         }
 
         new PacketHandler(this);
-        Bukkit.getPluginManager().registerEvents(this, this);
-        new PlotSquaredListener();
+        PlotEntryListener entryListener = new PlotEntryListener(this);
+        Bukkit.getPluginManager().registerEvents(entryListener, this);
+        new PlotSquaredListener(entryListener);
         GlobalFlagContainer.getInstance().addFlag(HideFlag.HIDE_FLAG_FALSE);
         try {
             loadCaptions();
@@ -97,25 +90,5 @@ public class PlotHiderPlugin extends JavaPlugin implements Listener {
         PlotSquared.get().registerCaptionMap(PLOT_HIDER_NAMESPACE, captionMap);
         getLogger().info("Loaded caption map for namespace '" + PLOT_HIDER_NAMESPACE + "': "
                 + captionMap.getClass().getCanonicalName());
-    }
-
-    @EventHandler
-    public void onTeleport(PlayerTeleportEvent event) {
-        Player player = event.getPlayer();
-        PlotPlayer<?> plotPlayer = BukkitUtil.adapt(player);
-        if (plotPlayer.hasPermission("plots.plothider.bypass")) {
-            return;
-        }
-        Plot plot = plotPlayer.getCurrentPlot();
-        if (plot != null && (plot.isDenied(plotPlayer.getUUID()) || (!plot.isAdded(plotPlayer.getUUID()) && plot
-                .getFlag(HideFlag.class)))) {
-            Location to = event.getTo();
-            Location from = event.getFrom();
-            if (to.getWorld() == from.getWorld() && to.distanceSquared(from) < 8.0D) {
-                event.setTo(player.getLocation());
-                event.setCancelled(true);
-                player.setVelocity(player.getVelocity());
-            }
-        }
     }
 }

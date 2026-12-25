@@ -1,3 +1,5 @@
 {
-    "flags.flag_description_hide": "<gray>Set to `true` to hide the plot from other players.</gray>"
+    "flags.flag_description_hide": "<gray>Set to `true` to hide the plot from other players.</gray>",
+    "hide.no_enter": "<red>This plot is hidden, you can't enter it.</red>",
+    "hide.moved_out": "<prefix><red>This plot is hidden, you have been moved out of it.</red>"
 }

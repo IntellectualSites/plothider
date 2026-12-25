@@ -33,9 +33,6 @@ import java.util.Objects;
  */
 public abstract class PalettedContainer {
 
-    public static final int CHUNK_SECTION_SIZE = 16 * 16 * 16;
-    public static final int BIOME_SECTION_SIZE = 4 * 4 * 4;
-    public static final byte DIRECT_PALETTE_SIZE = 14;
     public static final int AIR = 0;
 
     protected final PalettedContainerType palettedContainerType;
@@ -57,9 +54,7 @@ public abstract class PalettedContainer {
         this.states = states;
         this.data = data;
 
-        this.size = palettedContainerType == PalettedContainerType.BLOCKS
-                ? PalettedContainer.CHUNK_SECTION_SIZE
-                : PalettedContainer.BIOME_SECTION_SIZE;
+        this.size = palettedContainerType.getSize();
         this.maxEntryValue = ((1L << this.bitsPerEntry) - 1);
     }
 
@@ -67,8 +62,11 @@ public abstract class PalettedContainer {
         return bitsPerEntry;
     }
 
-    public byte getRealUsedBitsPerEntry() {
-        return getRealUsedBits(this.bitsPerEntry);
+    /**
+     * Whether entries are indices into {@link #getStates()} rather than global ids.
+     */
+    public boolean hasPalette() {
+        return bitsPerEntry <= palettedContainerType.getMaxPaletteBits();
     }
 
     public List<Integer> getStates() {
@@ -85,7 +83,7 @@ public abstract class PalettedContainer {
 
     public void write(ByteArrayOutputStream out) {
         out.write(this.bitsPerEntry);
-        if (this.bitsPerEntry <= 8) {
+        if (hasPalette()) {
             if (this.bitsPerEntry == 0) {
                 BlockStorage.writeVarInt(out, this.states.get(0));
             } else {
@@ -95,7 +93,6 @@ public abstract class PalettedContainer {
                 }
             }
         }
-        BlockStorage.writeVarInt(out, data.length);
         BlockStorage.writeLongs(out, data);
     }
 
@@ -122,16 +119,17 @@ public abstract class PalettedContainer {
         if (bitsPerEntry == 0)
             return new SinglePalettedContainer(palettedContainerType, bitsPerEntry, states, data);
 
-        // 1.16+
         return new PaddedPalettedContainer(palettedContainerType, bitsPerEntry, states, data);
     }
 
-    public static byte getRealUsedBits(byte bits) {
-        if (bits == 0)
+    /**
+     * Amount of longs required to store the given amount of entries. Entries never span multiple longs.
+     */
+    public static int getDataLength(int size, byte bitsPerEntry) {
+        if (bitsPerEntry == 0) {
             return 0;
-        if (bits > 8)
-            return DIRECT_PALETTE_SIZE;
-
-        return bits;
+        }
+        int valuesPerLong = Long.SIZE / bitsPerEntry;
+        return (size + valuesPerLong - 1) / valuesPerLong;
     }
 }

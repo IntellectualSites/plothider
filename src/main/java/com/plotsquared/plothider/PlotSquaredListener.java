@@ -36,7 +36,10 @@ public class PlotSquaredListener implements Listener {
         PLOT_API = new PlotAPI();
     }
 
-    public PlotSquaredListener() {
+    private final PlotEntryListener entryListener;
+
+    public PlotSquaredListener(PlotEntryListener entryListener) {
+        this.entryListener = entryListener;
         PLOT_API.registerListener(this);
     }
 
@@ -53,6 +56,7 @@ public class PlotSquaredListener implements Listener {
         Plot plot = event.getPlot();
         if (plot.getFlag(HideFlag.class)) {
             refreshPlot(plot);
+            entryListener.moveOutAllLater();
         }
     }
 
@@ -61,6 +65,7 @@ public class PlotSquaredListener implements Listener {
         Plot plot = event.getPlot();
         if (plot.getFlag(HideFlag.class)) {
             refreshPlot(plot);
+            entryListener.moveOutAllLater();
         }
     }
 
@@ -69,7 +74,10 @@ public class PlotSquaredListener implements Listener {
         Plot plot = event.getPlot();
         if (event.getFlag() instanceof HideFlag) {
             // Waits a bit because the flag is added after the event call.
-            TaskManager.runTaskLater(() -> refreshPlot(plot), TaskTime.ticks(1));
+            TaskManager.runTaskLater(() -> {
+                refreshPlot(plot);
+                entryListener.moveOutAllLater();
+            }, TaskTime.ticks(1));
         }
     }
 

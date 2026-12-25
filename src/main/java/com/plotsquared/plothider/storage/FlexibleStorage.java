@@ -19,10 +19,8 @@
 package com.plotsquared.plothider.storage;
 
 import com.plotsquared.plothider.storage.palette.PalettedContainer;
-import com.plotsquared.plothider.storage.palette.PalettedContainerType;
 
 import java.io.ByteArrayOutputStream;
-import java.util.List;
 import java.util.Objects;
 
 public class FlexibleStorage {
@@ -32,16 +30,6 @@ public class FlexibleStorage {
 
     public FlexibleStorage() {
         this.blocksPalletedContainer = null;
-        this.biomesPalletedContainer = null;
-    }
-
-    public FlexibleStorage(byte bitsPerEntry, List<Integer> states, int bytes) {
-        this(bitsPerEntry, states, new long[(bytes + ((char) (64 / PalettedContainer.getRealUsedBits(bitsPerEntry))) - 1)
-                / ((char) (64 / PalettedContainer.getRealUsedBits(bitsPerEntry)))]);
-    }
-
-    public FlexibleStorage(byte bitsPerEntry, List<Integer> states, long[] data) {
-        this.blocksPalletedContainer = PalettedContainer.build(PalettedContainerType.BLOCKS, bitsPerEntry, states, data);
         this.biomesPalletedContainer = null;
     }
 
@@ -63,9 +51,7 @@ public class FlexibleStorage {
 
     public void write(ByteArrayOutputStream out) {
         this.blocksPalletedContainer.write(out);
-
-        if (biomesPalletedContainer != null)
-            this.biomesPalletedContainer.write(out);
+        this.biomesPalletedContainer.write(out);
     }
 
     @Override
@@ -75,7 +61,7 @@ public class FlexibleStorage {
         if (!(o instanceof FlexibleStorage that))
             return false;
         return blocksPalletedContainer.equals(that.blocksPalletedContainer)
-                && biomesPalletedContainer.equals(that.biomesPalletedContainer);
+                && Objects.equals(biomesPalletedContainer, that.biomesPalletedContainer);
     }
 
     @Override
