@@ -3,7 +3,7 @@
 paper = "1.21.8-R0.1-20250906.215025-55"
 
 # Plugins
-plotsquared = "7.5.12"
+plotsquared = "7.6.1"
 worldedit = "7.4.6"
 protocollib = "5.4.0"
 
