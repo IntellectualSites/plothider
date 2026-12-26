@@ -8,5 +8,8 @@
   "labels": [
     "Renovate"
   ],
-  "rebaseWhen": "conflicted"
+  "rebaseWhen": "conflicted",
+  "ignoreDeps": [
+    "io.papermc.paper:paper-api"
+  ]
 }
