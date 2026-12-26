@@ -44,14 +44,13 @@ repositories {
 }
 
 dependencies {
-    implementation(platform("com.intellectualsites.bom:bom-newest:1.56"))
-    compileOnly("io.papermc.paper:paper-api")
-    compileOnly("com.intellectualsites.plotsquared:plotsquared-core")
-    compileOnly("com.intellectualsites.plotsquared:plotsquared-bukkit") { isTransitive = false }
+    compileOnly(libs.paper)
+    compileOnly(libs.plotsquaredCore)
+    compileOnly(libs.plotsquaredBukkit) { isTransitive = false }
     compileOnly(libs.protocollib)
     compileOnly(libs.worldedit)
-    implementation("org.bstats:bstats-bukkit")
-    implementation("org.bstats:bstats-base")
+    implementation(libs.bstatsBukkit)
+    implementation(libs.bstatsBase)
     testImplementation(platform(libs.junit.bom))
     testImplementation(libs.junit.jupiter)
     testRuntimeOnly(libs.junit.launcher)
