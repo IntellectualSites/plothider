@@ -1,6 +1,6 @@
 [versions]
 # Paper
-paper = "1.21.8-R0.1-20250906.215025-55"
+paper = "26.3.build.278-stable"
 
 # Plugins
 plotsquared = "7.6.1"
